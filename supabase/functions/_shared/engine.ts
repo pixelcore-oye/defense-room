@@ -19,13 +19,21 @@ const REQUEST_TIMEOUT_MS = 20_000;
 const MODEL_TEST_TIMEOUT_MS = 8_000;
 const MODEL_CACHE_TTL_MS = 10 * 60 * 1000;
 const PREFERRED_MODELS = [
-  "meta/llama-3.3-70b-instruct",
-  "mistralai/mistral-large-3-675b-instruct-2512",
-  "nvidia/nemotron-3-super-120b-a12b",
-  "moonshotai/kimi-k2-instruct-0905",
-  "nvidia/nemotron-3-nano-30b-a3b",
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "deepseek-ai/deepseek-v4-flash",
+  "mistralai/mistral-large-4-1t-a52b",
+  "moonshotai/kimi-k3",
+  "minimaxai/minimax-m3.1-flash",
+  "z-ai/glm-5.3-flash",
+  "openai/gpt-oss-120b",
+  "qwen/qwen3-next-80b-a3b-instruct",
 ];
-const EXCLUDED_MODEL_TERMS = ["embed", "rerank", "ocr", "vision", "vl", "safety", "guard", "reward", "retriever", "parse", "voice", "clip", "table", "image", "audio", "translate", "translat", "speech"];
+const EXCLUDED_MODEL_TERMS = [
+  "embed", "rerank", "ocr", "vision", "vl", "safety", "guard", "reward",
+  "retriever", "parse", "voice", "clip", "table", "image", "audio",
+  "translate", "translat", "speech", "pii", "jailbreak", "topic-control",
+  "content-safety", "content_safety",
+];
 type ModelChoice = { primary: string; backup: string; healthy: string[]; overrides: Set<string> };
 let modelChoiceCache: { expiresAt: number; value: ModelChoice } | null = null;
 let modelDiscoveryPromise: Promise<ModelChoice> | null = null;
@@ -161,7 +169,11 @@ function isTextChatModel(item: Record<string, unknown>, id: string) {
   const lower = id.toLowerCase();
   if (EXCLUDED_MODEL_TERMS.some((term) => lower.includes(term))) return false;
   const metadata = modelText(item);
-  return /instruct|chat/.test(lower) || /chat|text-generation|text generation|language model/.test(metadata) || PREFERRED_MODELS.includes(id);
+  return (
+    PREFERRED_MODELS.includes(id) ||
+    /instruct|chat|reasoning|flash|nemotron|kimi|deepseek|mistral|qwen|glm|gpt-oss/.test(lower) ||
+    /chat|text-generation|text generation|language model/.test(metadata)
+  );
 }
 
 function modelSize(id: string) {
@@ -196,9 +208,8 @@ async function healthCheckModel(model: string, key: string): Promise<{ model: st
     if (!response.ok) return { model, ok: false, reason: `HTTP ${response.status}` };
     const data = await response.json();
     const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== "string") return { model, ok: false, reason: "missing response text" };
-    const result = readJson(content) as Record<string, unknown>;
-    return result?.ok === true ? { model, ok: true } : { model, ok: false, reason: "health response did not match JSON shape" };
+    if (typeof content !== "string" || !content.trim()) return { model, ok: false, reason: "missing response text" };
+    return { model, ok: true };
   } catch (error) {
     return { model, ok: false, reason: controller.signal.aborted ? "health check timed out after 8 seconds" : error instanceof Error ? error.message : "health check failed" };
   } finally {
@@ -217,7 +228,11 @@ async function discoverNvidiaModels(): Promise<ModelChoice> {
 
   const ranked = rankModels(models);
   const configured = [Deno.env.get("NVIDIA_MODEL_QUESTION"), Deno.env.get("NVIDIA_MODEL_SCORING"), Deno.env.get("NVIDIA_MODEL_BACKUP")]
-    .filter((model): model is string => Boolean(model && !EXCLUDED_MODEL_TERMS.some((term) => model.toLowerCase().includes(term)) && (PREFERRED_MODELS.includes(model) || /instruct|chat/i.test(model))));
+    .filter((model): model is string => Boolean(
+      model &&
+      !EXCLUDED_MODEL_TERMS.some((term) => model.toLowerCase().includes(term)) &&
+      isTextChatModel({}, model),
+    ));
   const candidates = [...new Set([...configured, ...ranked])].slice(0, 24);
   console.info("NVIDIA model discovery candidates", { listed: ranked.length, tested: candidates });
   const checks = new Map<string, { ok: boolean; reason?: string }>();
