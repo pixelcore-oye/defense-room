@@ -1,55 +1,95 @@
 # Defence Room
 
-Defence Room helps final-year students practise talking about their project before the real defence. A student brings a project PDF, answers questions from a three-person examiner panel, then gets a readiness report with clear revision priorities.
+## Problem
+
+Final-year students often get limited practice explaining their research, defending their methods, and responding to questions before a real project defence.
+
+## Solution
+
+Defence Room lets a student practise with a three-examiner AI panel before the real defence. The student shares a project report, answers one question at a time, and receives a readiness scorecard with specific revision priorities.
 
 ## How it works
 
-1. Add a project title, department and readable PDF. PDF text is extracted in the browser, limited to 30,000 characters and checked for readable text before a session starts. Files are limited to PDF and 10 MB.
-2. Work through eight questions from the Methodology, Evidence and Impact examiners. The panel asks one question at a time and may ask one pushback follow-up when an answer needs more detail.
-3. Review a score out of 100, four area scores and topics to revisit. You can retry or print the report.
+1. Enter a project title, department or course, institution, and a readable project PDF. Text is extracted in the browser and capped at 30,000 characters. PDFs must be no larger than 10 MB; scanned PDFs need OCR before they can be used.
+2. Answer eight main questions from the Methodology, Evidence, and Impact examiners. A weak answer may receive one pushback follow-up before the panel moves on.
+3. Review a score out of 100, four category scores, and topics to revisit. The report can be printed or used to retry the defence.
 
-The Upload, Defence and Report screens include sample/demo states. In local DEMO_MODE, the scripted eight-question flow and example report run in this browser without Supabase or model keys. The connected Supabase Edge Functions also default to scripted demo responses until a model provider is configured.
+The Upload, Defence, and Report routes remain usable as a guest. The **Try with a sample project** button starts a scripted practice when local demo mode is enabled or when the NVIDIA API key is not configured on the Edge Functions.
+
+## Architecture
+
+- The Vite and React single-page app uses hash routes so it works on static hosting.
+- PDF text extraction runs in the browser with PDF.js. The app sends extracted text and project metadata to Supabase Edge Functions.
+- Supabase Edge Functions validate a session access token, call NVIDIA's OpenAI-compatible chat completions endpoint, validate the returned JSON, and store interview messages and the final scorecard in Postgres.
+- Sessions use a nullable `user_id`. Guests keep working through session IDs and hashed access tokens; signed-in users' sessions can be associated with their Supabase Auth account.
+- PDFs use the private `projects` Storage bucket and signed upload URLs. The examiner works from extracted report text.
+- The browser uses only the Supabase URL and publishable key. Server keys and the NVIDIA key belong in Supabase Edge Function secrets.
 
 ## Tech stack
 
-- React 19, TypeScript and Vite
-- Supabase Database, private Storage and Edge Functions
+- Vite, React 19, TypeScript
+- Supabase Auth, Postgres, Storage, and Edge Functions
+- NVIDIA NIM OpenAI-compatible API
 - `pdfjs-dist` for browser-side PDF text extraction
 - Lucide React icons
-- Hash navigation for static-host compatibility
+- Hash-based navigation
 
 ## Run locally
 
-1. Install Node.js 22.22+ (or 24.15+) and npm.
+1. Install a supported recent Node.js release and npm.
 2. Copy `.env.example` to `.env.local`.
-3. Run `npm install` and `npm run dev`.
+3. Run `npm install`.
+4. Run `npm run dev` and open the local URL printed by Vite.
+5. Run `npm run build` to create the production bundle in `dist/`.
 
-Set `VITE_DEMO_MODE=true` to run a fully local scripted demo. Leave it `false` to call the connected Supabase Edge Functions. The example Supabase URL and publishable key are browser-safe; replace them if you use a different project.
+Set `VITE_DEMO_MODE=true` to force the local scripted demo. Set it to `false` to use Supabase. Environment files are gitignored; commit only the safe template in `.env.example`.
+
+## Environment variables
+
+| Variable | Where it belongs | Purpose |
+| --- | --- | --- |
+| `VITE_SUPABASE_URL` | Vite | Supabase project URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Vite | Browser-safe Supabase key |
+| `VITE_DEMO_MODE` | Vite | Force the local scripted demo when `true` |
+| `VITE_ENABLE_GOOGLE` | Vite | Show Google sign-in only when set to `true` |
+| `NVIDIA_API_KEY` | Edge Function secrets | NVIDIA API credential; absence enables server demo responses |
+| `NVIDIA_MODEL_QUESTION` | Edge Function secrets | Model used for interview questions |
+| `NVIDIA_MODEL_SCORING` | Edge Function secrets | Model used for the final scorecard |
+| `NVIDIA_MODEL_BACKUP` | Edge Function secrets | Fallback model after a primary request fails |
+
+The current `meta/llama-4-maverick-17b-128e-instruct` fallback has been reported by NVIDIA as retired on 2026-07-27. Replace the value of `NVIDIA_MODEL_BACKUP` in Supabase with a currently supported NVIDIA NIM model before expecting live sessions to start when the primary model fails. No API secrets belong in the frontend or this repository.
 
 ## Supabase setup
 
-The migration at `supabase/migrations/20261128000000_defence_room_sessions.sql` extends the existing `sessions` and `messages` tables, enables RLS, removes direct browser-role table permissions, and creates the private 10 MB PDF bucket named `projects`. It intentionally adds to the existing tables instead of dropping them.
+Apply the migrations in `supabase/migrations/` in order. They extend the existing `sessions` and `messages` tables, enable row-level security, close direct browser-role table access, create the private 10 MB `projects` bucket, and add institution and nullable user ownership fields.
 
-The app uses `start-session`, `submit-answer`, `get-session` and `create-upload-url` Edge Functions. All database reads and writes run through the functions with Supabase's server-side secret key; the browser only uses the public Supabase URL and publishable key. Session access tokens are generated in the browser and stored hashed in the database. The private PDF upload uses a signed upload token.
+Deploy the Edge Functions under `supabase/functions/`:
 
-Deploy the function folders under `supabase/functions/` to the project. Supabase injects its project URL and service-role key into Edge Function environments. Set `DEMO_MODE=true` while model keys are unavailable. To enable live examiner responses, set `DEMO_MODE=false` and add provider secrets from `.env.example` through Supabase Edge Function secrets. Never add model secrets or a service-role key to a `VITE_` variable or commit a `.env` file.
+- `start-session`
+- `submit-answer`
+- `get-session`
+- `create-upload-url`
 
-The supported provider order is Adaption/Gemma 4, Google Gemini, then NVIDIA. Adaption requires `ADAPTION_BASE_URL`, `ADAPTION_API_KEY` and `ADAPTION_MODEL`. Gemini uses `GEMINI_API_KEY` and an optional `GEMINI_MODEL`. NVIDIA uses `NVIDIA_API_KEY` and `NVIDIA_MODEL`. The app retries invalid or failed model responses once before moving to the next configured provider. When all providers fail, the answer stays in the session and the student can retry.
+Set the Supabase project URL and server-side database key in the Edge Function environment. Set the NVIDIA secrets listed above in Supabase. The frontend should use only `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
 
 ## Routes
 
 - `#/` — Landing page and product overview
-- `#/upload` — Project details, PDF extraction and sample project
-- `#/defence/:sessionId` — Examiner chat and eight-round progress
-- `#/report/:sessionId` — Readiness scorecard and revision links
+- `#/upload` — Project details, department search, institution, and PDF extraction
+- `#/defence/:sessionId` — Examiner chat and eight-question progress
+- `#/report/:sessionId` — Readiness scorecard and revision priorities
+- `#/signin` — Optional email/password account access and guest entry
 
 ## Roadmap
 
-- Add student sign-in and account-based session history.
-- Add OCR guidance for scanned PDFs.
-- Tune examiner prompts with student and supervisor feedback.
-- Add accessible keyboard and screen-reader review for the full defence flow.
-- Add deployment monitoring and usage limits for model calls.
+- Tutor for targeted explanations of weak topics
+- CBT-style practice questions
+- Voice-based defence practice
+- Supervisor dashboard for student progress
+
+## Team
+
+Defence Room was prepared for Campus Build 2026. Team member names were not included in the project brief and can be added here.
 
 Built for Campus Build 2026.
 
