@@ -25,7 +25,7 @@ const PREFERRED_MODELS = [
   "moonshotai/kimi-k2-instruct-0905",
   "nvidia/nemotron-3-nano-30b-a3b",
 ];
-const EXCLUDED_MODEL_TERMS = ["embed", "rerank", "ocr", "vision", "vl", "safety", "guard", "reward", "retriever", "parse", "voice", "clip", "table", "image", "audio"];
+const EXCLUDED_MODEL_TERMS = ["embed", "rerank", "ocr", "vision", "vl", "safety", "guard", "reward", "retriever", "parse", "voice", "clip", "table", "image", "audio", "translate", "translat", "speech"];
 type ModelChoice = { primary: string; backup: string; healthy: string[]; overrides: Set<string> };
 let modelChoiceCache: { expiresAt: number; value: ModelChoice } | null = null;
 let modelDiscoveryPromise: Promise<ModelChoice> | null = null;
@@ -216,9 +216,10 @@ async function discoverNvidiaModels(): Promise<ModelChoice> {
   if (!models.length) throw new Error("NVIDIA model discovery returned no models.");
 
   const ranked = rankModels(models);
-  const available = new Set(ranked);
-  const configured = [Deno.env.get("NVIDIA_MODEL_QUESTION"), Deno.env.get("NVIDIA_MODEL_SCORING"), Deno.env.get("NVIDIA_MODEL_BACKUP")].filter((model): model is string => Boolean(model && available.has(model)));
+  const configured = [Deno.env.get("NVIDIA_MODEL_QUESTION"), Deno.env.get("NVIDIA_MODEL_SCORING"), Deno.env.get("NVIDIA_MODEL_BACKUP")]
+    .filter((model): model is string => Boolean(model && !EXCLUDED_MODEL_TERMS.some((term) => model.toLowerCase().includes(term)) && (PREFERRED_MODELS.includes(model) || /instruct|chat/i.test(model)));
   const candidates = [...new Set([...configured, ...ranked])].slice(0, 24);
+  console.info("NVIDIA model discovery candidates", { listed: ranked.length, tested: candidates });
   const checks = new Map<string, { ok: boolean; reason?: string }>();
   for (let offset = 0; offset < candidates.length; offset += 8) {
     const batch = candidates.slice(offset, offset + 8);
