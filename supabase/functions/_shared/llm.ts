@@ -65,6 +65,7 @@ export async function requestJson<T>(
   validate: (value: unknown) => T,
   maxTokens = 1100,
   context = "inference",
+  timeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<T> {
   const apiKey = Deno.env.get("OPENROUTER_API_KEY");
   if (!apiKey) throw new Error("The examiner is unavailable, please try again");
@@ -74,7 +75,7 @@ export async function requestJson<T>(
 
   for (const model of models) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     let status: number | string = "network error";
     try {
       const response = await fetch(CHAT_COMPLETIONS_URL, {
