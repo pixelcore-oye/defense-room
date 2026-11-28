@@ -5,7 +5,8 @@ const supabasePublishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabasePublishableKey)
 
-// Connection only: storage uploads and database reads/writes are intentionally not wired yet.
+// Database operations run only through Edge Functions. The browser key remains publishable.
 export const supabase = supabaseUrl && supabasePublishableKey
   ? createClient(supabaseUrl, supabasePublishableKey)
   : null
+
