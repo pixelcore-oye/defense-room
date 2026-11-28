@@ -100,16 +100,245 @@ function UploadPage() {
   const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void launch() }
   return <Shell page="upload"><section className="flow-page content-width"><div className="flow-intro"><StepTrack active={1}/><span className="section-kicker">START WITH YOUR WORK</span><h1>Bring your project<br/><em>into the room.</em></h1><p>A little context helps the panel ask questions that are useful to you.</p><div className="flow-trust"><LockKeyhole size={15}/> Your project stays private to your session.</div></div><form className="project-form" onSubmit={submit}><div className="form-topline"><span className="form-icon"><FileText size={20}/></span><div><h2>Your project details</h2><p>Share the essentials to personalise the practice.</p></div><span className="draft-pill">UP TO 10 MB</span></div><label className="field-label" htmlFor="project-title">Project title <span>Required</span></label><input id="project-title" className="text-input" placeholder="e.g. Improving access to campus health services" value={title} onChange={event => setTitle(event.target.value)} required/><label className="field-label" htmlFor="department">Department <span>Required</span></label><div className="select-wrap"><select id="department" className="text-input" value={department} onChange={event => setDepartment(event.target.value)} required><option value="" disabled>Select your department</option>{['Agriculture','Arts and Humanities','Business and Management','Computer Science and IT','Education','Engineering','Health Sciences','Law','Natural Sciences','Social Sciences','Other'].map(value => <option key={value}>{value}</option>)}</select><ChevronDown className="select-chevron" size={16}/></div><label className="field-label" htmlFor="project-file">Project PDF <span>PDF only · max 10 MB</span></label><button type="button" className={`drop-zone ${file ? 'has-file' : ''}`} onClick={() => fileInput.current?.click()} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); void selectFile(event.dataTransfer.files[0]) }}><span className="upload-icon"><Upload size={20}/></span><span className="upload-copy"><b>{file?.name ?? 'Choose a project PDF'}</b><small>{file ? `${pagesRead} pages read · ${Math.max(1, Math.round(file.size / 1024))} KB` : 'Drop a file here, or browse your device'}</small></span><span className="browse-button">Browse</span><input ref={fileInput} id="project-file" type="file" accept="application/pdf,.pdf" onChange={event => void selectFile(event.target.files?.[0])}/></button>{preview && <div className="pdf-preview"><span className="preview-check"><Check size={15}/></span><span><b>{pagesRead ? `${pagesRead} pages read` : 'Sample project ready'}</b><small>{preview.slice(0, 185)}{preview.length > 185 ? '…' : ''}</small></span></div>}<div className="upload-note"><LockKeyhole size={14}/><span>We read the text in your browser to prepare relevant questions.</span></div>{error && <div className="alert alert-error" role="alert"><CircleHelp size={17}/>{error}</div>}{notice && <div className="alert alert-success" role="status"><Check size={17}/>{notice}</div>}<button type="submit" className="button button-primary form-submit" disabled={busy || !preview}>{busy ? <><span className="spinner"/> Opening your room…</> : <>Continue to the panel <ArrowRight size={17}/></>}</button><div className="form-divider"><span/>OR<span/></div><button type="button" className="sample-button" onClick={() => void sample()} disabled={busy}><Sparkles size={16}/> Try with a sample project <ArrowRight size={15}/></button></form></section></Shell>
 }
-function DefencePage({ id }: { id: string }) { const [session, setSession] = useState<Session | null>(null), [draft, setDraft] = useState(''), [loading, setLoading] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [pendingTurnId, setPendingTurnId] = useState(''); const bottom = useRef<HTMLDivElement>(null)
-  useEffect(() => { let active = true; setLoading(true); if (!id) { setSession(null); setLoading(false); return } void loadSession(id).then(value => { if (active) setSession(value) }).catch(err => { if (active) setError(errorText(err)) }).finally(() => { if (active) setLoading(false) }); return () => { active = false } }, [id])
-  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [session?.messages.length, busy])
-  const submitAnswer = async () => { if (!session || !draft.trim() || busy) return; const answer = draft.trim(); const turnId = pendingTurnId || makeId(); setPendingTurnId(turnId); setBusy(true); setError(''); try { setSession(await sendAnswer(session, answer, turnId)); setDraft(''); setPendingTurnId('') } catch (err) { setError(errorText(err)) } finally { setBusy(false) } }
-  const submit = (event: FormEvent) => { event.preventDefault(); void submitAnswer() }
-  const handleKey = (event: KeyboardEvent<HTMLTextAreaElement>) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void submitAnswer() } }
-  const answered = session ? new Set(session.messages.filter(message => message.role === 'user').map(message => message.round)).size : 0, round = session?.round ?? 0
-  return <Shell page="defence"><section className="practice-page content-width"><div className="practice-heading"><div><StepTrack active={2}/><span className="section-kicker">PRACTICE AT YOUR PACE{session?.demo ? ' · DEMO MODE' : ''}</span><h1>The room is <em>ready.</em></h1><p>Your panel will ask about your project one question at a time. Pause, think, and answer in your own words.</p></div><div className="question-progress"><div className="progress-label"><span>SESSION PROGRESS</span><b>Question {session ? Math.min(round, 8) : 0} of 8</b></div><div className="progress-track"><i style={{ width: `${session ? Math.min(100, answered / 8 * 100) : 0}%` }}/></div><small>{session ? `${answered} answered` : 'Not started'}</small></div></div><div className="chat-layout"><aside className="panel-sidebar"><div className="sidebar-title"><span className="sidebar-spark"><Sparkles size={16}/></span><div><b>Your panel</b><small>Three perspectives</small></div></div>{EXAMINERS.map((_, index) => <Examiner index={index} key={index}/>}<div className="sidebar-tip"><Sparkles size={15}/><p>Take a breath between questions. This is your space to practise.</p></div></aside><section className="chat-panel" aria-label="Defence practice chat"><div className="chat-top"><div><span className="room-status"><i/> {session?.status === 'complete' ? 'SESSION COMPLETE' : 'ROOM OPEN'}</span><h2>{session?.title ?? 'Practice session'}</h2></div><span className="chat-count">{answered} / 8</span></div><div className="chat-messages">{loading ? <div className="state-card"><span className="spinner"/><b>Opening your session…</b><small>Getting the room ready.</small></div> : !session ? <div className="state-card"><span className="state-icon"><MessageCircle/></span><b>{error ? 'We couldn’t open this session.' : 'Your room is waiting.'}</b><small>{error || 'Start with your project details and the panel will meet you here.'}</small><a className="button button-primary" href="#/upload">Go to upload <ArrowRight size={16}/></a></div> : session.messages.length === 0 ? <div className="state-card"><span className="state-icon"><MessageCircle/></span><b>Your practice begins here.</b><small>The panel is ready when you are.</small></div> : <>{session.messages.map((message, index) => <div className={`chat-message ${message.role === 'user' ? 'user-message' : 'panel-message'}`} key={`${message.round}-${index}`}><span className={message.role === 'user' ? 'message-avatar student-avatar' : 'message-avatar panel-avatar'}>{message.role === 'user' ? 'YOU' : message.examiner?.split(' ').map(part => part[0]).join('') ?? 'DR'}</span><div className="message-content"><span className="message-author">{message.role === 'user' ? 'You' : message.examiner ?? 'Defence Room panel'}<small>{message.role === 'user' ? 'Your answer' : `Question ${message.round}`}</small></span><p>{message.content}</p></div></div>)}{busy && <div className="chat-message panel-message typing-message"><span className="message-avatar panel-avatar"><Sparkles size={15}/></span><div className="typing-bubble" aria-label="Panel is thinking"><i/><i/><i/></div></div>}<div ref={bottom}/></>}</div>{error && <div className="alert alert-error chat-error" role="alert"><CircleHelp size={16}/><span>{error}</span><button type="button" onClick={() => void submitAnswer()}>Retry</button></div>}<form className="chat-composer" onSubmit={submit}><textarea aria-label="Your answer" placeholder={session?.status === 'complete' ? 'This defence is complete.' : 'Type your answer… (Enter to send, Shift + Enter for a new line)'} rows={2} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={handleKey} disabled={!session || busy || session.status === 'complete'}/><button type="submit" className="send-button" disabled={!draft.trim() || busy || !session || session.status === 'complete'} aria-label="Send answer">{busy ? <span className="spinner spinner-dark"/> : <Send size={17}/>}</button><p><span><LockKeyhole size={12}/> Take your time. Your draft stays here if you need to retry.</span><span>Enter to send</span></p></form></section></div>{session?.status === 'complete' && <div className="complete-banner"><BadgeCheck size={19}/><span><b>That’s a wrap.</b> Your readiness report is ready to view.</span><a href={`#/report/${session.id}`}>View your report <ArrowRight size={15}/></a></div>}</section></Shell>
-}
-function ReportPage({ id }: { id: string }) { const [session, setSession] = useState<Session | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState(''); useEffect(() => { let active = true; if (!id) { setSession(null); setLoading(false); return } void loadSession(id).then(value => { if (active) setSession(value) }).catch(err => { if (active) setError(errorText(err)) }).finally(() => { if (active) setLoading(false) }); return () => { active = false } }, [id]); const scorecard = session?.scorecard; const reportId = useMemo(() => new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }), [])
+function DefencePage({ id }: { id: string }) {
+  const [session, setSession] = useState<Session | null>(null)
+  const [draft, setDraft] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [pendingTurnId, setPendingTurnId] = useState('')
+  const bottom = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+
+    if (!id) {
+      setSession(null)
+      setLoading(false)
+      return
+    }
+
+    void loadSession(id)
+      .then(value => {
+        if (active) setSession(value)
+      })
+      .catch(err => {
+        if (active) setError(errorText(err))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [id])
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [session?.messages.length, busy])
+
+  const submitAnswer = async () => {
+    if (!session || !draft.trim() || busy) return
+
+    const answer = draft.trim()
+    const turnId = pendingTurnId || makeId()
+    setPendingTurnId(turnId)
+    setBusy(true)
+    setError('')
+
+    try {
+      setSession(await sendAnswer(session, answer, turnId))
+      setDraft('')
+      setPendingTurnId('')
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    void submitAnswer()
+  }
+
+  const handleKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      void submitAnswer()
+    }
+  }
+
+  const answered = session
+    ? new Set(session.messages.filter(message => message.role === 'user').map(message => message.round)).size
+    : 0
+  const round = session?.round ?? 0
+
+  return (
+    <Shell page="defence">
+      <section className="practice-page content-width">
+        <div className="practice-heading">
+          <div>
+            <StepTrack active={2} />
+            <span className="section-kicker">
+              PRACTICE AT YOUR PACE{session?.demo ? ' · DEMO MODE' : ''}
+            </span>
+            <h1>The room is <em>ready.</em></h1>
+            <p>
+              Your panel will ask about your project one question at a time.
+              Pause, think, and answer in your own words.
+            </p>
+          </div>
+          <div className="question-progress">
+            <div className="progress-label">
+              <span>SESSION PROGRESS</span>
+              <b>Question {session ? Math.min(round, 8) : 0} of 8</b>
+            </div>
+            <div className="progress-track">
+              <i style={{ width: (session ? Math.min(100, answered / 8 * 100) : 0) + '%' }} />
+            </div>
+            <small>{session ? answered + ' answered' : 'Not started'}</small>
+          </div>
+        </div>
+
+        <div className="chat-layout">
+          <aside className="panel-sidebar">
+            <div className="sidebar-title">
+              <span className="sidebar-spark"><Sparkles size={16} /></span>
+              <div>
+                <b>Your panel</b>
+                <small>Three perspectives</small>
+              </div>
+            </div>
+            {EXAMINERS.map((_, index) => (
+              <Examiner index={index} key={index} />
+            ))}
+            <div className="sidebar-tip">
+              <Sparkles size={15} />
+              <p>Take a breath between questions. This is your space to practise.</p>
+            </div>
+          </aside>
+
+          <section className="chat-panel" aria-label="Defence practice chat">
+            <div className="chat-top">
+              <div>
+                <span className="room-status">
+                  <i /> {session?.status === 'complete' ? 'SESSION COMPLETE' : 'ROOM OPEN'}
+                </span>
+                <h2>{session?.title ?? 'Practice session'}</h2>
+              </div>
+              <span className="chat-count">{answered} / 8</span>
+            </div>
+
+            <div className="chat-messages">
+              {loading ? (
+                <div className="state-card">
+                  <span className="spinner" />
+                  <b>Opening your session…</b>
+                  <small>Getting the room ready.</small>
+                </div>
+              ) : !session ? (
+                <div className="state-card">
+                  <span className="state-icon"><MessageCircle /></span>
+                  <b>{error ? 'We couldn’t open this session.' : 'Your room is waiting.'}</b>
+                  <small>{error || 'Start with your project details and the panel will meet you here.'}</small>
+                  <a className="button button-primary" href="#/upload">
+                    Go to upload <ArrowRight size={16} />
+                  </a>
+                </div>
+              ) : session.messages.length === 0 ? (
+                <div className="state-card">
+                  <span className="state-icon"><MessageCircle /></span>
+                  <b>Your practice begins here.</b>
+                  <small>The panel is ready when you are.</small>
+                </div>
+              ) : (
+                <>
+                  {session.messages.map((message, index) => (
+                    <div
+                      className={'chat-message ' + (message.role === 'user' ? 'user-message' : 'panel-message')}
+                      key={String(message.round) + '-' + index}
+                    >
+                      <span className={message.role === 'user' ? 'message-avatar student-avatar' : 'message-avatar panel-avatar'}>
+                        {message.role === 'user'
+                          ? 'YOU'
+                          : message.examiner?.split(' ').map(part => part[0]).join('') ?? 'DR'}
+                      </span>
+                      <div className="message-content">
+                        <span className="message-author">
+                          {message.role === 'user' ? 'You' : message.examiner ?? 'Defence Room panel'}
+                          <small>
+                            {message.role === 'user' ? 'Your answer' : 'Question ' + message.round}
+                          </small>
+                        </span>
+                        <p>{message.content}</p>
+                      </div>
+                    </div>
+                  ))}
+                  {busy && (
+                    <div className="chat-message panel-message typing-message">
+                      <span className="message-avatar panel-avatar"><Sparkles size={15} /></span>
+                      <div className="typing-bubble" aria-label="Panel is thinking">
+                        <i /><i /><i />
+                      </div>
+                    </div>
+                  )}
+                  <div ref={bottom} />
+                </>
+              )}
+            </div>
+
+            {error && (
+              <div className="alert alert-error chat-error" role="alert">
+                <CircleHelp size={16} />
+                <span>{error}</span>
+                <button type="button" onClick={() => void submitAnswer()}>Retry</button>
+              </div>
+            )}
+
+            <form className="chat-composer" onSubmit={submit}>
+              <textarea
+                aria-label="Your answer"
+                placeholder={session?.status === 'complete'
+                  ? 'This defence is complete.'
+                  : 'Type your answer… (Enter to send, Shift + Enter for a new line)'}
+                rows={2}
+                value={draft}
+                onChange={event => setDraft(event.target.value)}
+                onKeyDown={handleKey}
+                disabled={!session || busy || session.status === 'complete'}
+              />
+              <button
+                type="submit"
+                className="send-button"
+                disabled={!draft.trim() || busy || !session || session.status === 'complete'}
+                aria-label="Send answer"
+              >
+                {busy ? <span className="spinner spinner-dark" /> : <Send size={17} />}
+              </button>
+              <p>
+                <span><LockKeyhole size={12} /> Take your time. Your draft stays here if you need to retry.</span>
+                <span>Enter to send</span>
+              </p>
+            </form>
+          </section>
+        </div>
+
+        {session?.status === 'complete' && (
+          <div className="complete-banner">
+            <BadgeCheck size={19} />
+            <span><b>That’s a wrap.</b> Your readiness report is ready to view.</span>
+            <a href={'#/report/' + session.id}>
+              View your report <ArrowRight size={15} />
+            </a>
+          </div>
+        )}
+      </section>
+    </Shell>
+  )
+}function ReportPage({ id }: { id: string }) { const [session, setSession] = useState<Session | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState(''); useEffect(() => { let active = true; if (!id) { setSession(null); setLoading(false); return } void loadSession(id).then(value => { if (active) setSession(value) }).catch(err => { if (active) setError(errorText(err)) }).finally(() => { if (active) setLoading(false) }); return () => { active = false } }, [id]); const scorecard = session?.scorecard; const reportId = useMemo(() => new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }), [])
   return <Shell page="report"><section className="report-page content-width"><div className="report-heading"><StepTrack active={3}/><span className="section-kicker">YOUR NEXT STEPS</span><h1>Your readiness,<br/><em>at a glance.</em></h1><p>A clear view of what’s working and what to strengthen before your real defence.</p></div>{loading ? <div className="report-card report-state"><span className="spinner"/><b>Loading your report…</b><small>Your scorecard will be ready in a moment.</small></div> : error ? <div className="report-card report-state"><span className="state-icon"><CircleHelp/></span><b>We couldn’t load this report.</b><small>{error}</small><a className="button button-primary" href="#/upload">Start a new defence <ArrowRight size={16}/></a></div> : !session || !scorecard ? <div className="report-card report-state"><span className="state-icon"><BookOpen/></span><b>Your scorecard is waiting.</b><small>Complete a practice defence to get a score and personal next steps.</small><a className="button button-primary" href={session ? `#/defence/${session.id}` : '#/upload'}>{session ? 'Continue defence' : 'Start a defence'} <ArrowRight size={16}/></a></div> : <><article className="report-card"><div className="report-card-head"><div><span className="section-kicker">DEFENCE READINESS</span><h2>{session.title}</h2><p>{session.department} <span>·</span> {reportId}</p></div><span className="report-status"><i/> COMPLETE</span></div><div className="score-area"><ScoreRing score={scorecard.score} size={126}/><div className="score-message"><span className="score-emblem"><Sparkles size={18}/></span><div><b>Your practice snapshot</b><p>{scorecard.summary}</p></div></div></div><div className="report-subheading"><h3>Four areas of readiness</h3><small>Each area is out of 25</small></div><div className="score-categories">{([["Clarity", scorecard.scores.clarity], ["Depth", scorecard.scores.depth], ["Evidence", scorecard.scores.evidence], ["Confidence", scorecard.scores.confidence]] as [string, number][]).map(([label, value]) => <ScoreBar key={label} label={label} value={value} animate/>)}</div><div className="report-actions"><a className="button button-primary" href="#/upload"><RefreshCw size={16}/> Retry defence</a><button className="button button-secondary" onClick={() => window.print()}><Printer size={16}/> Download report</button></div></article><section className="weak-topics"><div className="weak-heading"><span className="section-kicker">A GOOD PLACE TO FOCUS</span><h2>Topics to <em>revisit.</em></h2></div>{scorecard.weak_topics.map((topic, index) => <article className="topic-card" key={`${topic.topic}-${index}`}><span className="topic-number">0{index + 1}</span><div><h3>{topic.topic}</h3><p>{topic.why}</p><div className="revise-note"><b>What to revise</b><span>{topic.revise}</span></div><a className="youtube-link" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(topic.topic)}`} target="_blank" rel="noreferrer">Watch on YouTube <ArrowRight size={14}/></a></div></article>)}</section></>}<p className="report-footnote"><LockKeyhole size={14}/> Your report is private to this practice session.</p></section></Shell>
 }
 function App() { const { page, id } = useRoute(); useEffect(() => { const title = page === 'home' ? 'Defence Room' : `${page[0].toUpperCase()}${page.slice(1)} · Defence Room`; document.title = `${title} — practise with purpose`; document.documentElement.dataset.supabase = isSupabaseConfigured ? 'connected' : 'not-configured'; document.documentElement.dataset.demo = DEMO_MODE ? 'true' : 'false' }, [page]); if (page === 'upload') return <UploadPage/>; if (page === 'defence') return <DefencePage key={id} id={id}/>; if (page === 'report') return <ReportPage key={id} id={id}/>; return <Landing/> }
