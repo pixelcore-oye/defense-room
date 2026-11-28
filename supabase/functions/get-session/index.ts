@@ -1,4 +1,4 @@
-import { authorizeSession, getHistory, isDemoMode, json, options } from "../_shared/engine.ts";
+import { authorizeSession, getHistory, json, options } from "../_shared/engine.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return options();
@@ -11,10 +11,11 @@ Deno.serve(async (request) => {
     const { data: session, error } = await admin.from("sessions").select("id,title,department,institution,project_text,status,round,score,summary,weak_topics,scorecard,created_at").eq("id", sessionId).single();
     if (error || !session) throw new Error("We could not find that practice session.");
     const messages = await getHistory(admin, sessionId);
-    return json({ session, messages, demo: isDemoMode() });
+    return json({ session, messages });
   } catch (error) {
     console.error("get-session failed", error);
     const message = error instanceof Error ? error.message : "We could not load this session. Please try again.";
     return json({ error: message }, 404);
   }
 });
+
