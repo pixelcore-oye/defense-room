@@ -2,8 +2,8 @@ type ChatResult = { choices?: { message?: { content?: unknown } }[] };
 
 const CHAT_COMPLETIONS_URL = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_MODELS = [
-  "google/gemma-4-31b-it:free",
   "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "google/gemma-4-31b-it:free",
   "baidu/ernie-5.5-flash-preview:free",
   "google/gemma-4-26b-a4b-it:free",
   "openrouter/free",
@@ -25,7 +25,10 @@ function modelChain() {
   const fallbacks = configuredFallbacks === undefined
     ? DEFAULT_MODELS.slice(1)
     : configuredFallbacks.split(",").map((model) => model.trim()).filter(Boolean);
-  const chain = [...new Set([primary, ...fallbacks])].filter(isAllowedModel);
+  // Keep the configured chain first, then include known-good free fallbacks.
+  // This prevents a stale dashboard override from leaving the panel with no
+  // working model when a free provider is temporarily unavailable.
+  const chain = [...new Set([primary, ...fallbacks, ...DEFAULT_MODELS])].filter(isAllowedModel);
   if (configuredPrimary && !isAllowedModel(configuredPrimary)) {
     console.warn("OpenRouter primary model ignored; only free chat models are allowed", { model: configuredPrimary });
   }
@@ -140,4 +143,3 @@ export async function requestJson<T>(
 
   throw new Error("The examiner is unavailable, please try again");
 }
-
