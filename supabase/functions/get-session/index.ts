@@ -8,7 +8,7 @@ Deno.serve(async (request) => {
     const sessionId = String(body.sessionId ?? "");
     const accessToken = String(body.accessToken ?? "");
     const admin = await authorizeSession(sessionId, accessToken);
-    const { data: session, error } = await admin.from("sessions").select("id,title,department,project_text,status,round,score,summary,weak_topics,scorecard,created_at").eq("id", sessionId).single();
+    const { data: session, error } = await admin.from("sessions").select("id,title,department,institution,project_text,status,round,score,summary,weak_topics,scorecard,created_at").eq("id", sessionId).single();
     if (error || !session) throw new Error("We could not find that practice session.");
     const messages = await getHistory(admin, sessionId);
     return json({ session, messages, demo: isDemoMode() });

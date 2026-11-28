@@ -14,7 +14,7 @@ Deno.serve(async (request) => {
     if (!answer || answer.length < 2) return json({ error: "Write a little more before sending your answer." }, 400);
     if (!/^[0-9a-f-]{36}$/i.test(turnId)) return json({ error: "Your answer could not be sent. Please try again." }, 400);
     const admin = await authorizeSession(sessionId, accessToken);
-    const { data: session, error: sessionError } = await admin.from("sessions").select("id,title,department,project_text,pdf_text,round,status").eq("id", sessionId).single();
+    const { data: session, error: sessionError } = await admin.from("sessions").select("id,title,department,institution,project_text,pdf_text,round,status").eq("id", sessionId).single();
     if (sessionError || !session) throw new Error("We could not find that practice session.");
     if (session.status === "complete") return json({ error: "This defence is complete. Open your report to see the results." }, 409);
     const round = Math.max(1, Math.min(8, Number(session.round) || 1));
@@ -22,7 +22,7 @@ Deno.serve(async (request) => {
     const { error: answerError } = await admin.from("messages").upsert({ session_id: sessionId, role: "user", examiner: null, round, content: answer, idempotency_key: idempotencyKey }, { onConflict: "idempotency_key", ignoreDuplicates: true });
     if (answerError) throw answerError;
     const history = await getHistory(admin, sessionId);
-    const reportText = `Project title: ${session.title ?? ""}\nDepartment: ${session.department ?? ""}\n\nProject report:\n${session.project_text ?? session.pdf_text ?? ""}`;
+    const reportText = `Project title: ${session.title ?? ""}\nDepartment or course: ${session.department ?? ""}\nInstitution: ${session.institution || "Not provided"}\n\nProject report:\n${session.project_text ?? session.pdf_text ?? ""}`;
     const assistantThisRound = history.filter((message) => message.role === "assistant" && message.round === round);
     const hasFollowup = assistantThisRound.length >= 2;
     const followup = isWeak(answer) && !hasFollowup;
