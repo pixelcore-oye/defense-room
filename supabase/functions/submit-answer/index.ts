@@ -1,4 +1,4 @@
-import { authorizeSession, generateQuestion, generateResult, getHistory, isDemoMode, json, options } from "../_shared/engine.ts";
+import { authorizeSession, generateQuestion, generateResult, getHistory, json, options } from "../_shared/engine.ts";
 
 const isWeak = (answer: string) => answer.trim().split(/\s+/).length < 16 || /\bi don't know\b|\bnot sure\b|\bno idea\b/i.test(answer);
 
@@ -32,7 +32,7 @@ Deno.serve(async (request) => {
       if (updateError) throw updateError;
       const { error: closingError } = await admin.from("messages").upsert({ session_id: sessionId, role: "assistant", examiner: "Impact Examiner", round: 8, content: "Thank you. The panel has finished reviewing your defence.", idempotency_key: `${sessionId}:closing` }, { onConflict: "idempotency_key", ignoreDuplicates: true });
       if (closingError) throw closingError;
-      return json({ result, complete: true, demo: isDemoMode() });
+      return json({ result, complete: true });
     }
     const nextRound = followup ? round : Math.min(8, round + 1);
     const question = await generateQuestion(reportText, history, nextRound, followup);
@@ -41,10 +41,11 @@ Deno.serve(async (request) => {
     if (questionError) throw questionError;
     const { error: updateError } = await admin.from("sessions").update({ round: nextRound, status: "in_progress" }).eq("id", sessionId);
     if (updateError) throw updateError;
-    return json({ question, demo: isDemoMode() });
+    return json({ question });
   } catch (error) {
     console.error("submit-answer failed", error);
-    const message = error instanceof Error ? error.message : "The panel could not finish that question. Your answer is still here—please retry.";
+    const message = error instanceof Error && error.message === "The examiner is unavailable, please try again" ? error.message : "The panel could not finish that question. Your answer is still here—please retry.";
     return json({ error: message, retryable: true }, 500);
   }
 });
+
