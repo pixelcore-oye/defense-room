@@ -127,7 +127,7 @@ export async function generateQuestion(project: string, history: HistoryMessage[
   const examiner = EXAMINERS[(round - 1) % 3];
   const system = `You are the ${examiner}, a strict but fair final-year project defence examiner. Ask exactly one question at a time, no more than two sentences. Ground it in THIS student's report and target a real weakness in methodology, sample size, data, tools, results, or limitations. ${followup ? "This is the one allowed pushback follow-up for a weak answer. Ask for one concrete detail, then move on." : "This is the next main question in an eight-round defence."} Never reveal scores during the interview. Output ONLY JSON in this exact shape: {"type":"question","round":${round},"examiner":"${examiner}","question":"..."}.`;
   const user = JSON.stringify({ projectText: project.slice(0, 30000), recentConversation: history.slice(-16), round });
-  return requestJson(system, user, (value) => parseQuestion(value, round), 450, `question-round-${round}${followup ? "-follow-up" : ""}`);
+  return requestJson(system, user, (value) => parseQuestion(value, round), 900, `question-round-${round}${followup ? "-follow-up" : ""}`);
 }
 
 export async function generateResult(project: string, history: HistoryMessage[]): Promise<Scorecard> {
