@@ -133,7 +133,7 @@ export async function generateQuestion(project: string, history: HistoryMessage[
 export async function generateResult(project: string, history: HistoryMessage[]): Promise<Scorecard> {
   const system = "You are a strict but fair final-year project defence panel. Review this student's project report and all eight interview rounds. Do not invent evidence. Do not disclose scores until the interview has ended. Output ONLY JSON in this shape: {\"type\":\"result\",\"score\":72,\"summary\":\"...\",\"scores\":{\"clarity\":19,\"depth\":17,\"evidence\":15,\"confidence\":21},\"weak_topics\":[{\"topic\":\"...\",\"why\":\"...\",\"revise\":\"...\"}]}. Give integer subscores from 0 to 25 and a score from 0 to 100. Keep feedback specific to the report and answers. Include up to four real topics to revise.";
   const user = JSON.stringify({ projectText: project.slice(0, 30000), interview: history.slice(-40) });
-  return requestJson(system, user, parseResult, 1400, "final-score");
+  return requestJson(system, user, parseResult, 1400, "final-score", 60_000);
 }
 
 export async function getHistory(admin: ReturnType<typeof supabaseAdmin>, sessionId: string) {
