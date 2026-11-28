@@ -25,6 +25,17 @@ export const supabaseAdmin = () => {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 };
 
+export async function requestUserId(request: Request): Promise<string | null> {
+  const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+  if (!token) return null;
+  try {
+    const { data, error } = await supabaseAdmin().auth.getUser(token);
+    return error ? null : data.user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: {

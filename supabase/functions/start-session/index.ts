@@ -1,4 +1,4 @@
-import { generateQuestion, isDemoMode, json, options, sha256, supabaseAdmin } from "../_shared/engine.ts";
+import { generateQuestion, isDemoMode, json, options, requestUserId, sha256, supabaseAdmin } from "../_shared/engine.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return options();
@@ -16,8 +16,9 @@ Deno.serve(async (request) => {
     const examinerContext = `Project title: ${title}\nDepartment or course: ${department}\nInstitution: ${institution || "Not provided"}\n\nProject report:\n${projectText}`;
     const firstQuestion = await generateQuestion(examinerContext, [], 1, false);
     const admin = supabaseAdmin();
+    const userId = await requestUserId(request);
     const accessTokenHash = await sha256(accessToken);
-    const { error: createError } = await admin.from("sessions").insert({ id: sessionId, title, department, institution, project_text: projectText, pdf_text: projectText, status: "in_progress", round: 1, access_token_hash: accessTokenHash, weak_topics: [] });
+    const { error: createError } = await admin.from("sessions").insert({ id: sessionId, title, department, institution, user_id: userId, project_text: projectText, pdf_text: projectText, status: "in_progress", round: 1, access_token_hash: accessTokenHash, weak_topics: [] });
     if (createError) throw createError;
     const { error: messageError } = await admin.from("messages").insert({ session_id: sessionId, role: "assistant", examiner: firstQuestion.examiner, round: firstQuestion.round, content: firstQuestion.question, idempotency_key: `${sessionId}:question:1` });
     if (messageError) throw messageError;
