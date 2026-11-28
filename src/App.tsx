@@ -153,7 +153,8 @@ function DefencePage({ id }: { id: string }) {
       setDraft('')
       setPendingTurnId('')
     } catch (err) {
-      setError(errorText(err))
+      console.error('Answer submission failed', err)
+      setError('The panel could not respond just now. Your draft is still here—please try again.')
     } finally {
       setBusy(false)
     }
@@ -343,4 +344,3 @@ function DefencePage({ id }: { id: string }) {
 }
 function App() { const { page, id } = useRoute(); useEffect(() => { const title = page === 'home' ? 'Defence Room' : `${page[0].toUpperCase()}${page.slice(1)} · Defence Room`; document.title = `${title} — practise with purpose`; document.documentElement.dataset.supabase = isSupabaseConfigured ? 'connected' : 'not-configured'; document.documentElement.dataset.demo = DEMO_MODE ? 'true' : 'false' }, [page]); if (page === 'upload') return <UploadPage/>; if (page === 'defence') return <DefencePage key={id} id={id}/>; if (page === 'report') return <ReportPage key={id} id={id}/>; return <Landing/> }
 export default App
-
