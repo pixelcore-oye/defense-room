@@ -30,8 +30,6 @@ type ModelChoice = { primary: string; backup: string; healthy: string[]; overrid
 let modelChoiceCache: { expiresAt: number; value: ModelChoice } | null = null;
 let modelDiscoveryPromise: Promise<ModelChoice> | null = null;
 
-export const isDemoMode = () => !Deno.env.get("NVIDIA_API_KEY");
-
 export const supabaseAdmin = () => {
   const url = Deno.env.get("SUPABASE_URL");
   const secretKeys = Deno.env.get("SUPABASE_SECRET_KEYS");
@@ -84,34 +82,6 @@ export async function authorizeSession(sessionId: string, accessToken: string) {
     throw new Error("This session is private. Open it from the device where you started it.");
   }
   return admin;
-}
-
-const DEMO_QUESTIONS = [
-  "What specific gap in existing work led you to this project, and how did you confirm that the gap still matters in your department?",
-  "Why was your chosen research design the best fit for answering your research question?",
-  "How did you select your sample, and what does that choice mean for how far your findings can be applied?",
-  "Which tool or instrument did you use to collect your data, and how did you check that it measured what you intended?",
-  "Walk us through one key result and the evidence that supports your interpretation.",
-  "What alternative explanation could account for your findings, and how did you consider it?",
-  "What is the most important limitation of this work, and how would you address it in a follow-up study?",
-  "If your department adopted your recommendation, what would change first and how would you know it worked?",
-];
-
-export function demoQuestion(round: number): Question {
-  return { type: "question", round, examiner: EXAMINERS[(round - 1) % 3], question: DEMO_QUESTIONS[round - 1] };
-}
-
-export function demoResult(): Scorecard {
-  return {
-    type: "result",
-    score: 78,
-    summary: "You explain the purpose of your work clearly and connect your findings to a practical need. Strengthen the way you justify your sampling choices and show how your evidence supports each conclusion.",
-    scores: { clarity: 21, depth: 19, evidence: 17, confidence: 21 },
-    weak_topics: [
-      { topic: "Sampling strategy", why: "Your justification could connect the selection criteria more directly to the research question.", revise: "Review purposive and stratified sampling, then prepare one sentence on why your chosen method fits your study." },
-      { topic: "Evidence and interpretation", why: "The panel needed a clearer link between a result and the conclusion drawn from it.", revise: "Practise citing one specific result before explaining what it means and what it cannot prove." },
-    ],
-  };
 }
 
 function stripMarkdownFences(text: string) {
@@ -333,18 +303,27 @@ async function requestValidated<T>(model: string, system: string, user: string, 
 }
 
 async function withNvidiaFallback<T>(purpose: "question" | "scoring", system: string, user: string, validate: (value: unknown) => T): Promise<T> {
-  const { primary, backup } = await modelPair(purpose);
+  let primary = "";
+  let backup = "";
   try {
+    ({ primary, backup } = await modelPair(purpose));
     return await requestValidated(primary, system, user, validate);
   } catch (primaryError) {
-    if (!backup || backup === primary) throw primaryError;
-    console.warn("NVIDIA primary failed; switching models", { purpose, primary, backup, reason: primaryError instanceof Error ? primaryError.message : "unknown error" });
-    return await requestValidated(backup, system, user, validate);
+    console.warn("NVIDIA primary failed", { purpose, primary: primary || "model discovery", backup, reason: primaryError instanceof Error ? primaryError.message : "unknown error" });
+    if (backup && backup !== primary) {
+      try {
+        const result = await requestValidated(backup, system, user, validate);
+        return result;
+      } catch (backupError) {
+        console.error("NVIDIA backup failed", { purpose, backup, reason: backupError instanceof Error ? backupError.message : "unknown error" });
+      }
+    }
+    throw new Error("The examiner is unavailable, please try again");
   }
 }
 
 export async function generateQuestion(project: string, history: HistoryMessage[], round: number, followup: boolean): Promise<Question> {
-  if (isDemoMode()) return demoQuestion(round);
+  if (!Deno.env.get("NVIDIA_API_KEY")) throw new Error("The examiner is unavailable, please try again");
   const examiner = EXAMINERS[(round - 1) % 3];
   const system = `You are the ${examiner}, a strict but fair final-year project defence examiner. Ask exactly one question at a time, no more than two sentences. Ground it in THIS student's report and target a real weakness in methodology, sample size, data, tools, results, or limitations. ${followup ? "This is the one allowed pushback follow-up for a weak answer. Ask for one concrete detail, then move on." : "This is the next main question in an eight-round defence."} Never reveal scores during the interview. Output ONLY JSON in this exact shape: {"type":"question","round":${round},"examiner":"${examiner}","question":"..."}.`;
   const user = JSON.stringify({ projectText: project.slice(0, 30000), recentConversation: history.slice(-16), round });
@@ -352,7 +331,7 @@ export async function generateQuestion(project: string, history: HistoryMessage[
 }
 
 export async function generateResult(project: string, history: HistoryMessage[]): Promise<Scorecard> {
-  if (isDemoMode()) return demoResult();
+  if (!Deno.env.get("NVIDIA_API_KEY")) throw new Error("The examiner is unavailable, please try again");
   const system = "You are a strict but fair final-year project defence panel. Review this student's project report and all eight interview rounds. Do not invent evidence. Do not disclose scores until the interview has ended. Output ONLY JSON in this shape: {\"type\":\"result\",\"score\":72,\"summary\":\"...\",\"scores\":{\"clarity\":19,\"depth\":17,\"evidence\":15,\"confidence\":21},\"weak_topics\":[{\"topic\":\"...\",\"why\":\"...\",\"revise\":\"...\"}]}. Give integer subscores from 0 to 25 and a score from 0 to 100. Keep feedback specific to the report and answers. Include up to four real topics to revise.";
   const user = JSON.stringify({ projectText: project.slice(0, 30000), interview: history.slice(-40) });
   return withNvidiaFallback("scoring", system, user, parseResult);
