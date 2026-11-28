@@ -1,4 +1,4 @@
-import { generateQuestion, isDemoMode, json, options, requestUserId, sha256, supabaseAdmin } from "../_shared/engine.ts";
+import { generateQuestion, json, options, requestUserId, sha256, supabaseAdmin } from "../_shared/engine.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return options();
@@ -22,10 +22,11 @@ Deno.serve(async (request) => {
     if (createError) throw createError;
     const { error: messageError } = await admin.from("messages").insert({ session_id: sessionId, role: "assistant", examiner: firstQuestion.examiner, round: firstQuestion.round, content: firstQuestion.question, idempotency_key: `${sessionId}:question:1` });
     if (messageError) throw messageError;
-    return json({ sessionId, question: firstQuestion, demo: isDemoMode() });
+    return json({ sessionId, question: firstQuestion });
   } catch (error) {
     console.error("start-session failed", error);
-    const message = error instanceof Error ? error.message : "We could not start your session. Please try again.";
+    const message = error instanceof Error && error.message === "The examiner is unavailable, please try again" ? error.message : "We could not start your session. Please try again.";
     return json({ error: message }, 500);
   }
 });
+
